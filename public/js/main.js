@@ -64,20 +64,45 @@ function toast(msg) {
 // ════════════════════════════════════════════════════════════
 //  OPCIONES AVANZADAS (collapse)
 // ════════════════════════════════════════════════════════════
-// Habilita el checkbox "Verificar con navegador" solo si el server detecta
-// playwright-core + Chrome/Edge instalados.
-async function initBrowserOption() {
-  const chk = $('f-browser');
+// ════════════════════════════════════════════════════════════
+//  CAPACIDADES (¿hay navegador para verificar?)
+// ════════════════════════════════════════════════════════════
+const AUTO_KEY = 'aptrackflow-autoverify';
+
+// Consulta al server si hay playwright-core + Chrome/Edge. Con refresh=true
+// vuelve a comprobar (el usuario pudo haber instalado sin reiniciar el server).
+async function loadCapabilities(refresh = false) {
   try {
-    const cap = await (await fetch('/api/capabilities')).json();
-    if (cap.navegador?.disponible) return;
+    const r = await fetch(`/api/capabilities${refresh ? '?refresh=1' : ''}`);
+    state.verif.cap = (await r.json()).navegador || { disponible: false, codigo: 'sin_navegador' };
+  } catch {
+    state.verif.cap = { disponible: false, codigo: 'sin_navegador', motivo: '' };
+  }
+  updateBrowserOption();
+}
+
+// Atajo de Opciones avanzadas: "verificar automáticamente las recomendadas".
+function updateBrowserOption() {
+  const cap = state.verif.cap;
+  const chk = $('f-browser');
+  const hint = $('f-browser-hint');
+  const auto = localStorage.getItem(AUTO_KEY) === '1';
+  if (cap?.disponible) {
+    chk.disabled = false;
+    chk.checked = auto;
+    hint.textContent = t('config.browser_hint');
+  } else {
     chk.disabled = true;
     chk.checked = false;
-    const hint = $('f-browser-hint');
-    hint.textContent = `${t('config.browser_na')}${cap.navegador?.motivo ? ` — ${cap.navegador.motivo}` : ''}`;
-  } catch {
-    chk.disabled = true;
+    hint.textContent = `${t('config.browser_na')}${cap?.motivo ? ` — ${cap.motivo}` : ''}`;
   }
+  $('verify-auto').checked = auto && !!cap?.disponible;
+}
+
+function setAutoVerify(on) {
+  localStorage.setItem(AUTO_KEY, on ? '1' : '0');
+  $('f-browser').checked = on && !$('f-browser').disabled;
+  $('verify-auto').checked = on;
 }
 
 function initAdvToggle() {
@@ -99,6 +124,15 @@ const state = {
   controller: null,
   urlAuditada: '',
   terminado: false, // llegó 'final' o 'error_fatal'
+  ultimoForm: null, // config de la última auditoría (para /api/verify)
+  verif: {
+    cap: null,           // { disponible, codigo?, motivo? } según /api/capabilities
+    seleccion: new Set(), // `original` de las filas elegidas para verificar
+    corriendo: false,
+    controller: null,
+    descartado: false,   // el usuario eligió "Ahora no"
+    colVisible: false,   // columna de checkboxes en la tabla
+  },
 };
 
 function setRunning(running) {
@@ -169,8 +203,31 @@ function escapeHtml(str) {
 // ════════════════════════════════════════════════════════════
 //  EJECUTAR AUDITORÍA (streaming NDJSON)
 // ════════════════════════════════════════════════════════════
+// Consume una respuesta NDJSON llamando a onEvento por cada línea JSON.
+async function leerNdjson(res, onEvento) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lineas = buffer.split('\n');
+    buffer = lineas.pop();
+    for (const linea of lineas) {
+      if (!linea.trim()) continue;
+      let evt;
+      try { evt = JSON.parse(linea); } catch { continue; /* línea corrupta */ }
+      onEvento(evt);
+    }
+  }
+}
+
 async function runAudit(form) {
   state.controller?.abort(); // por si quedó una auditoría anterior en curso
+  state.verif.controller?.abort();
+  state.verif.corriendo = false;
+  state.ultimoForm = form;
   state.terminado = false;
   setRunning(true);
   state.resultados = [];
@@ -216,23 +273,8 @@ async function runAudit(form) {
     return;
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lineas = buffer.split('\n');
-      buffer = lineas.pop();
-      for (const linea of lineas) {
-        if (!linea.trim()) continue;
-        try { handleEvent(JSON.parse(linea)); }
-        catch { /* línea corrupta, ignorar */ }
-      }
-    }
+    await leerNdjson(res, handleEvent);
   } catch (err) {
     if (err.name !== 'AbortError') toast(t('toast.connection_lost'));
   }
@@ -244,10 +286,7 @@ async function runAudit(form) {
     $('pbar').classList.remove('indet');
     $('btn-cancel').classList.add('hidden');
     showCard('c-progress', false);
-    if (state.resultados.length) {
-      const { ok, lost } = contarEstado(state.resultados);
-      renderResults({ totalUrls: state.resultados.length, sobreviven: ok, perdidos: lost });
-    }
+    if (state.resultados.length) renderResults();
   }
   setRunning(false);
 }
@@ -271,8 +310,7 @@ function handleEvent(evt) {
       break;
     case 'test_navegador': {
       // Reemplaza la fila HTTP por la versión medida con navegador.
-      const i = state.resultados.findIndex((r) => r.original === evt.original);
-      if (i !== -1) state.resultados[i] = evt;
+      aplicarTestNavegador(evt);
       const { ok, lost } = contarEstado(state.resultados);
       $('prog-ok').textContent = ok;
       $('prog-lost').textContent = lost;
@@ -308,7 +346,7 @@ function handleEvent(evt) {
       $('pbar').style.width = '100%';
       $('progress-status').textContent = t('progress.done');
       $('btn-cancel').classList.add('hidden');
-      renderResults(evt);
+      renderResults();
       break;
     case 'error_fatal':
       state.terminado = true;
@@ -322,17 +360,27 @@ function handleEvent(evt) {
 // ════════════════════════════════════════════════════════════
 //  RESULTADOS
 // ════════════════════════════════════════════════════════════
-function renderResults(final) {
-  showCard('c-results', true);
+// Reemplaza una fila por su versión medida con navegador.
+function aplicarTestNavegador(evt) {
+  const i = state.resultados.findIndex((r) => r.original === evt.original);
+  if (i !== -1) state.resultados[i] = { ...evt, esError: !!evt.error };
+  state.verif.seleccion.delete(evt.original);
+}
 
-  const total = final.totalUrls;
-  const ok = final.sobreviven;
-  const lost = final.perdidos;
-  const redir = final.redirigidos ?? state.resultados.filter((r) => r.redirigida).length;
-  const warn = final.advertencias ?? state.resultados.filter((r) => r.posibleLimpiezaJs).length;
+// Resumen calculado siempre desde state.resultados (única fuente de verdad):
+// sirve igual tras la auditoría HTTP que tras verificar con navegador.
+function renderSummary() {
+  const rs = state.resultados;
+  const total = rs.length;
+  const { ok, lost } = contarEstado(rs);
+  const redir = rs.filter((r) => r.redirigida === true).length;
+  const warn = rs.filter((r) => r.posibleLimpiezaJs === true).length;
+  const verified = rs.filter((r) => r.verificadoEnNavegador).length;
   const pct = total ? Math.round((ok / total) * 100) : 0;
 
-  $('results-status').textContent = total ? t('results.retention', pct) : t('results.no_data');
+  $('results-status').textContent = total
+    ? t('results.retention', pct) + (verified ? ` · ${t('results.verified', verified, total)}` : '')
+    : t('results.no_data');
   $('sum-box').innerHTML = `
     <div class="sum-item"><span class="sum-n">${total}</span><span class="sum-l">${t('sum.tested')}</span></div>
     <div class="sum-item"><span class="sum-n acc">${ok}</span><span class="sum-l">${t('sum.survive')}</span></div>
@@ -341,9 +389,23 @@ function renderResults(final) {
     <div class="sum-item"><span class="sum-n" style="color:var(--warn)">${warn}</span><span class="sum-l">${t('sum.warn')}</span></div>
     <div class="sum-item"><span class="sum-n dim">${pct}%</span><span class="sum-l">${t('sum.retention')}</span></div>
   `;
+  return { total, lost, warn };
+}
+
+function renderResults() {
+  showCard('c-results', true);
+  const { total, lost, warn } = renderSummary();
 
   state.filtro = 'all';
   document.querySelectorAll('.fb').forEach((b) => b.classList.toggle('on', b.dataset.filter === 'all'));
+
+  // Selección por defecto de la verificación con navegador
+  state.verif.descartado = false;
+  state.verif.seleccion = new Set(
+    pendientes().filter((r) => CATEGORIAS_DEFAULT.has(r.categoriaVerif)).map((r) => r.original)
+  );
+  $('verify-progress').textContent = '';
+  renderVerifyPanel();
   renderTable();
 
   if (!total) toast(t('toast.no_urls'));
@@ -351,6 +413,204 @@ function renderResults(final) {
   else if (lost > 0) toast(t('toast.lost_n', lost));
   else if (warn > 0) toast(t('toast.warn_n', warn));
   else toast(t('toast.all_survive'));
+}
+
+// ════════════════════════════════════════════════════════════
+//  VERIFICACIÓN CON NAVEGADOR — selección y ejecución
+// ════════════════════════════════════════════════════════════
+const CATEGORIAS = ['recomendada', 'bloqueo', 'error_real', 'perdida_http'];
+const CATEGORIAS_DEFAULT = new Set(['recomendada', 'bloqueo']);
+const SEG_POR_URL = 2;
+
+// Filas que todavía se pueden verificar con navegador.
+function pendientes() {
+  return state.resultados.filter((r) => r.categoriaVerif && !r.verificadoEnNavegador);
+}
+
+function renderNA() {
+  const cap = state.verif.cap || {};
+  const msg = cap.codigo === 'sin_libreria' ? t('verify.na_lib')
+    : cap.codigo === 'sin_navegador' ? t('verify.na_browser')
+    : `${t('verify.na_generic')}${cap.motivo ? ` ${cap.motivo}` : ''}`;
+  $('verify-na-msg').textContent = msg;
+  $('verify-cmd-box').classList.toggle('hidden', cap.codigo !== 'sin_libreria');
+}
+
+function renderVerifyPanel() {
+  const v = state.verif;
+  const cap = v.cap;
+  const hayResultados = !$('c-results').classList.contains('hidden');
+  const pend = pendientes();
+  const nada = !hayResultados || !cap || (pend.length === 0 && !v.corriendo);
+  const disp = !!cap?.disponible;
+
+  const mostrarPanel = !nada && !v.descartado && disp;
+  const mostrarNA = !nada && !v.descartado && !disp;
+  const mostrarBoton = !nada && v.descartado && !v.corriendo;
+
+  $('verify-panel').classList.toggle('hidden', !mostrarPanel);
+  $('verify-na').classList.toggle('hidden', !mostrarNA);
+  $('btn-verify-open').classList.toggle('hidden', !mostrarBoton);
+  v.colVisible = mostrarPanel;
+  $('th-sel').classList.toggle('hidden', !v.colVisible);
+  if (mostrarNA) renderNA();
+  if (!mostrarPanel) return;
+
+  // Grupos por categoría (solo los que tienen filas pendientes)
+  $('verify-groups').innerHTML = CATEGORIAS.map((cat) => {
+    const filas = pend.filter((r) => r.categoriaVerif === cat);
+    if (!filas.length) return '';
+    return `<label class="verify-group"><input type="checkbox" data-cat="${cat}" ${v.corriendo ? 'disabled' : ''}>
+      <span>${escapeHtml(t(`verify.group.${cat}`))}</span><span class="vg-n">(${filas.length})</span></label>`;
+  }).join('');
+  $('verify-groups').querySelectorAll('input[data-cat]').forEach((cb) => {
+    const filas = pend.filter((r) => r.categoriaVerif === cb.dataset.cat);
+    const n = filas.filter((r) => v.seleccion.has(r.original)).length;
+    cb.checked = n === filas.length;
+    cb.indeterminate = n > 0 && n < filas.length;
+  });
+
+  const n = pend.filter((r) => v.seleccion.has(r.original)).length;
+  const secs = n * SEG_POR_URL;
+  $('verify-summary').textContent = t('verify.selected', n, secs) + (n >= 30 ? t('verify.long', Math.ceil(secs / 60)) : '');
+  $('verify-start').textContent = t('verify.start', n);
+  $('verify-start').disabled = v.corriendo || n === 0;
+  $('verify-cancel').classList.toggle('hidden', !v.corriendo);
+  ['verify-sel-all', 'verify-sel-none', 'verify-sel-rec', 'verify-dismiss'].forEach((id) => { $(id).disabled = v.corriendo; });
+}
+
+function seleccionar(predicado) {
+  const v = state.verif;
+  v.seleccion = new Set(pendientes().filter(predicado).map((r) => r.original));
+  renderVerifyPanel();
+  renderTable();
+}
+
+async function runVerify() {
+  const v = state.verif;
+  if (v.corriendo || !state.ultimoForm) return;
+  const elegidos = pendientes().filter((r) => v.seleccion.has(r.original));
+  if (!elegidos.length) { toast(t('verify.none_selected')); return; }
+
+  const f = state.ultimoForm;
+  v.corriendo = true;
+  v.controller = new AbortController();
+  let fallaron = 0;
+  $('verify-progress').textContent = t('verify.running', 0, elegidos.length);
+  renderVerifyPanel();
+  renderTable();
+
+  const terminar = (resumen) => {
+    const cancelada = v.controller?.signal.aborted;
+    v.corriendo = false;
+    v.controller = null;
+    renderSummary();
+    $('verify-progress').textContent = cancelada ? t('verify.cancelled') : '';
+    renderVerifyPanel();
+    renderTable();
+    if (resumen && !cancelada) {
+      toast(t('verify.done', resumen.verificadas, resumen.cambiaron));
+      if (fallaron) setTimeout(() => toast(t('verify.failed', fallaron)), 3400);
+    }
+  };
+
+  let res;
+  try {
+    res = await fetch('/api/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paramNombre: f.paramNombre, paramValor: f.paramValor,
+        timeoutMs: f.timeoutMs, delayMs: f.delayMs, resultados: elegidos,
+      }),
+      signal: v.controller.signal,
+    });
+  } catch (err) {
+    if (err.name !== 'AbortError') toast(t('toast.connect_error'));
+    return terminar(null);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    toast(data.error || t('toast.start_error'));
+    return terminar(null);
+  }
+
+  let resumen = null;
+  try {
+    await leerNdjson(res, (e) => {
+      if (e.tipo === 'navegador') {
+        $('verify-progress').textContent = t('verify.running', e.indice, e.total);
+      } else if (e.tipo === 'test_navegador') {
+        if (e.errorNavegador) fallaron++;
+        aplicarTestNavegador(e);
+        renderSummary();
+        renderTable();
+      } else if (e.tipo === 'navegador_no_disponible') {
+        v.cap = { disponible: false, codigo: 'sin_navegador', motivo: e.motivo };
+        updateBrowserOption();
+      } else if (e.tipo === 'final_verificacion') {
+        resumen = e;
+      } else if (e.tipo === 'error_fatal') {
+        toast(e.error || t('toast.fatal_error'));
+      }
+    });
+  } catch (err) {
+    if (err.name !== 'AbortError') toast(t('toast.connection_lost'));
+  }
+  terminar(resumen);
+}
+
+async function recheckCapabilities() {
+  const status = $('verify-na-status');
+  status.textContent = '…';
+  await loadCapabilities(true);
+  if (state.verif.cap?.disponible) {
+    state.verif.seleccion = new Set(
+      pendientes().filter((r) => CATEGORIAS_DEFAULT.has(r.categoriaVerif)).map((r) => r.original)
+    );
+    status.textContent = '';
+    toast(t('verify.now_ok'));
+  } else {
+    status.textContent = t('verify.still_na');
+  }
+  renderVerifyPanel();
+  renderTable();
+}
+
+function initVerify() {
+  const v = state.verif;
+  $('verify-groups').addEventListener('change', (e) => {
+    const cat = e.target.dataset?.cat;
+    if (!cat) return;
+    for (const r of pendientes().filter((x) => x.categoriaVerif === cat)) {
+      if (e.target.checked) v.seleccion.add(r.original); else v.seleccion.delete(r.original);
+    }
+    renderVerifyPanel();
+    renderTable();
+  });
+  $('results-body').addEventListener('change', (e) => {
+    if (!e.target.classList.contains('row-sel')) return;
+    const url = e.target.dataset.url;
+    if (e.target.checked) v.seleccion.add(url); else v.seleccion.delete(url);
+    renderVerifyPanel();
+  });
+  $('verify-sel-all').addEventListener('click', () => seleccionar(() => true));
+  $('verify-sel-none').addEventListener('click', () => seleccionar(() => false));
+  $('verify-sel-rec').addEventListener('click', () => seleccionar((r) => r.categoriaVerif === 'recomendada'));
+  $('verify-start').addEventListener('click', runVerify);
+  $('verify-cancel').addEventListener('click', () => v.controller?.abort());
+  const descartar = () => { v.descartado = true; renderVerifyPanel(); renderTable(); };
+  $('verify-dismiss').addEventListener('click', descartar);
+  $('verify-na-dismiss').addEventListener('click', descartar);
+  $('btn-verify-open').addEventListener('click', () => { v.descartado = false; renderVerifyPanel(); renderTable(); });
+  $('verify-recheck').addEventListener('click', recheckCapabilities);
+  $('verify-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText('npm install'); } catch { /* sin permiso de portapapeles */ }
+    $('verify-copy').textContent = t('verify.copied');
+    setTimeout(() => { $('verify-copy').textContent = t('verify.copy'); }, 1500);
+  });
+  $('verify-auto').addEventListener('change', (e) => setAutoVerify(e.target.checked));
+  $('f-browser').addEventListener('change', (e) => setAutoVerify(e.target.checked));
 }
 
 // "Perdido efectivo": no sobrevive a nivel HTTP, o hubo redirect real, o se
@@ -372,16 +632,21 @@ function renderTable() {
   });
 
   if (!rows.length) {
-    body.innerHTML = `<tr><td colspan="7"><div class="empty"><div class="empty-ico">◌</div><div class="empty-msg">${t('empty.no_filter')}</div></div></td></tr>`;
+    body.innerHTML = `<tr><td colspan="8"><div class="empty"><div class="empty-ico">◌</div><div class="empty-msg">${t('empty.no_filter')}</div></div></td></tr>`;
     return;
   }
 
   body.innerHTML = rows.map((r, i) => {
-    const badge = r.esError
+    const badgeBase = r.esError
       ? `<span class="badge badge-err">${t('badge.error')}</span>`
       : !esPerdidoEfectivo(r)
         ? `<span class="badge badge-ok">${t('badge.survive')}</span>`
         : `<span class="badge badge-lost">${t('badge.lost')}</span>`;
+    const badge = badgeBase + (r.verificadoEnNavegador ? `<span class="badge badge-ver" title="${escapeHtml(t('verify.title'))}">${t('badge.verified')}</span>` : '');
+    const puedeElegir = !!r.categoriaVerif && !r.verificadoEnNavegador;
+    const selCell = state.verif.colVisible
+      ? `<td class="col-sel"><input type="checkbox" class="row-sel" data-url="${escapeHtml(r.original)}" ${state.verif.seleccion.has(r.original) ? 'checked' : ''} ${(!puedeElegir || state.verif.corriendo) ? 'disabled' : ''}></td>`
+      : '';
     const redirBadge = r.redirigida === true
       ? `<span class="badge badge-lost">${t('badge.yes')}</span>`
       : r.redirigida === false
@@ -403,6 +668,7 @@ function renderTable() {
       : (r.final || '');
     return `
       <tr>
+        ${selCell}
         <td class="mono t-dim">${i + 1}</td>
         <td>${badge}</td>
         <td class="mono t-url" title="${escapeHtml(r.original)}">${escapeHtml(r.original)}</td>
@@ -427,7 +693,7 @@ function csvEscape(valor) {
 function resultadosACsv(resultados) {
   const encabezado = [
     '#', t('table.status'), t('table.url_original'), t('table.url_final'),
-    t('table.redirects'), t('table.js_warn'), t('table.http_status'),
+    t('table.redirects'), t('table.js_warn'), t('table.http_status'), t('table.verified_csv'),
   ];
   const filas = resultados.map((r, i) => {
     const estado = r.esError ? t('badge.error') : !esPerdidoEfectivo(r) ? t('badge.survive') : t('badge.lost');
@@ -437,7 +703,8 @@ function resultadosACsv(resultados) {
     // parámetro) en vez de la URL cruda del chequeo HTTP — misma lógica
     // que la tabla, misma columna.
     const finalMostrado = r.finalEstimadoTrasJs || r.final || r.error || '';
-    return [i + 1, estado, r.original, finalMostrado, redirige, limpiezaJs, r.status ?? ''].map(csvEscape).join(',');
+    const verificada = r.verificadoEnNavegador ? t('badge.yes') : t('badge.no');
+    return [i + 1, estado, r.original, finalMostrado, redirige, limpiezaJs, r.status ?? '', verificada].map(csvEscape).join(',');
   });
   return [encabezado.join(','), ...filas].join('\r\n');
 }
@@ -497,6 +764,8 @@ function initForm() {
   });
 
   $('btn-new-audit').addEventListener('click', () => {
+    state.verif.controller?.abort();
+    state.verif.corriendo = false;
     showCard('c-results', false);
     showCard('c-progress', false);
   });
@@ -509,5 +778,6 @@ initTheme();
 initLang();
 initAdvToggle();
 initFilters();
-initBrowserOption();
+initVerify();
+loadCapabilities();
 initForm();

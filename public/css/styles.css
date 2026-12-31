@@ -131,6 +131,8 @@ input::placeholder{color:var(--t2)}
 .fb{padding:3px 9px;border-radius:9px;font-size:11px;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--t2);transition:background-color .15s,border-color .15s,color .15s;font-family:var(--sans);display:inline-flex;align-items:center;gap:5px}
 .fb:hover{border-color:var(--bhi);color:var(--t1)}
 .fb.on{border-color:var(--accent);color:var(--accent);background:var(--abg)}
+.fq{padding:3px 9px;border-radius:9px;font-size:11px;cursor:pointer;border:1px solid var(--border);background:transparent;color:var(--t2);transition:background-color .15s,border-color .15s,color .15s;font-family:var(--sans)}
+.fq:hover{border-color:var(--bhi);color:var(--t1)}
 
 /* ── Tabla resultados ── */
 .twrap{overflow-x:auto;border-radius:var(--rs);border:1px solid var(--border);max-height:460px;overflow-y:auto}
