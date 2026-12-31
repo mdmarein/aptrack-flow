@@ -11,6 +11,7 @@ const path = require('path');
 const { URL } = require('url');
 const { exec } = require('child_process');
 const { auditarSitio } = require('./lib/link-auditor');
+const { disponibilidad: disponibilidadNavegador } = require('./lib/browser-check');
 
 const PORT = process.env.PORT || 3300;
 const MODO_WATCH = process.execArgv.some((a) => a.startsWith('--watch'));
@@ -64,7 +65,7 @@ async function handleAudit(req, res) {
     return json(res, 400, { error: e.message });
   }
 
-  const { url: urlInicio, paramNombre, paramValor, maxUrls, delayMs, timeoutMs } = body || {};
+  const { url: urlInicio, paramNombre, paramValor, maxUrls, delayMs, timeoutMs, verificarNavegador } = body || {};
 
   if (!urlInicio || !paramNombre || !paramValor) {
     return json(res, 400, { error: 'Faltan campos: url, paramNombre, paramValor' });
@@ -97,6 +98,7 @@ async function handleAudit(req, res) {
   res.on('close', () => { if (!res.writableEnded) controller.abort(); });
 
   const opciones = { signal: controller.signal };
+  if (verificarNavegador === true) opciones.verificarConNavegador = true;
   if (maxUrls) opciones.maxUrls = Math.min(Math.max(Number(maxUrls) || 30, 1), 200);
   if (delayMs != null) opciones.delayEntreRequestsMs = Math.max(Number(delayMs) || 0, 0);
   if (timeoutMs) opciones.timeoutMs = Math.max(Number(timeoutMs) || 8000, 1000);
@@ -118,6 +120,7 @@ async function handleAudit(req, res) {
 
 const API = {
   'POST /api/audit': handleAudit,
+  'GET /api/capabilities': async (req, res) => json(res, 200, { navegador: await disponibilidadNavegador() }),
   'GET /api/health': (req, res) => json(res, 200, { ok: true, ts: Date.now(), port: Number(PORT) }),
 };
 
