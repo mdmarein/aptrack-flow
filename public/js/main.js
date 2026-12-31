@@ -82,7 +82,19 @@ const state = {
   filtro: 'all',
   controller: null,
   urlAuditada: '',
+  terminado: false, // llegó 'final' o 'error_fatal'
 };
+
+function setRunning(running) {
+  $('btn-start').disabled = running;
+}
+
+// Resumen consistente en vivo y al final: "perdido" incluye errores,
+// redirects y limpieza JS (misma regla que usa el backend).
+function contarEstado(resultados) {
+  const lost = resultados.filter((r) => esPerdidoEfectivo(r)).length;
+  return { ok: resultados.length - lost, lost };
+}
 
 function showCard(id, show) {
   $(id).classList.toggle('hidden', !show);
@@ -141,6 +153,9 @@ function escapeHtml(str) {
 //  EJECUTAR AUDITORÍA (streaming NDJSON)
 // ════════════════════════════════════════════════════════════
 async function runAudit(form) {
+  state.controller?.abort(); // por si quedó una auditoría anterior en curso
+  state.terminado = false;
+  setRunning(true);
   state.resultados = [];
   state.visitadas = 0;
   state.controller = new AbortController();
@@ -168,9 +183,11 @@ async function runAudit(form) {
       signal: state.controller.signal,
     });
   } catch (err) {
-    if (err.name === 'AbortError') return;
-    toast(t('toast.connect_error'));
-    showCard('c-progress', false);
+    if (err.name !== 'AbortError') {
+      toast(t('toast.connect_error'));
+      showCard('c-progress', false);
+    }
+    setRunning(false);
     return;
   }
 
@@ -178,6 +195,7 @@ async function runAudit(form) {
     const data = await res.json().catch(() => ({}));
     setConfigError(data.error || t('toast.start_error'));
     showCard('c-progress', false);
+    setRunning(false);
     return;
   }
 
@@ -201,6 +219,20 @@ async function runAudit(form) {
   } catch (err) {
     if (err.name !== 'AbortError') toast(t('toast.connection_lost'));
   }
+
+  // Si el stream terminó sin 'final'/'error_fatal' (y no fue por cancelar),
+  // la conexión se cortó: no dejar la UI "colgada" en progreso.
+  if (!state.terminado && !state.controller.signal.aborted) {
+    toast(t('toast.connection_lost'));
+    $('pbar').classList.remove('indet');
+    $('btn-cancel').classList.add('hidden');
+    showCard('c-progress', false);
+    if (state.resultados.length) {
+      const { ok, lost } = contarEstado(state.resultados);
+      renderResults({ totalUrls: state.resultados.length, sobreviven: ok, perdidos: lost });
+    }
+  }
+  setRunning(false);
 }
 
 function handleEvent(evt) {
@@ -222,20 +254,23 @@ function handleEvent(evt) {
     case 'test': {
       state.resultados.push(evt);
       $('prog-testeadas').textContent = state.resultados.length;
-      const ok = state.resultados.filter((r) => r.sobrevive).length;
+      const { ok, lost } = contarEstado(state.resultados);
       $('prog-ok').textContent = ok;
-      $('prog-lost').textContent = state.resultados.length - ok;
-      addLogRow(evt.sobrevive ? 'ok' : 'err', evt.original, evt.sobrevive ? t('log.survives') : t('log.lost'));
+      $('prog-lost').textContent = lost;
+      const bien = !esPerdidoEfectivo(evt);
+      addLogRow(bien ? 'ok' : 'err', evt.original, bien ? t('log.survives') : t('log.lost'));
       break;
     }
     case 'error_test': {
       state.resultados.push({ ...evt, sobrevive: false, esError: true });
       $('prog-testeadas').textContent = state.resultados.length;
-      $('prog-lost').textContent = state.resultados.filter((r) => !r.sobrevive).length;
+      $('prog-ok').textContent = contarEstado(state.resultados).ok;
+      $('prog-lost').textContent = contarEstado(state.resultados).lost;
       addLogRow('warn', evt.original, evt.error || t('log.error'));
       break;
     }
     case 'final':
+      state.terminado = true;
       $('pbar').classList.remove('indet');
       $('pbar').style.width = '100%';
       $('progress-status').textContent = t('progress.done');
@@ -243,6 +278,7 @@ function handleEvent(evt) {
       renderResults(evt);
       break;
     case 'error_fatal':
+      state.terminado = true;
       setConfigError(evt.error || t('toast.fatal_error'));
       $('btn-cancel').classList.add('hidden');
       showCard('c-progress', false);
@@ -295,7 +331,7 @@ function renderTable() {
   const body = $('results-body');
   const rows = state.resultados.filter((r) => {
     if (state.filtro === 'ok') return !r.esError && !esPerdidoEfectivo(r);
-    if (state.filtro === 'lost') return !r.esError && esPerdidoEfectivo(r);
+    if (state.filtro === 'lost') return esPerdidoEfectivo(r);
     if (state.filtro === 'err') return !!r.esError;
     if (state.filtro === 'redir') return r.redirigida === true;
     if (state.filtro === 'warn') return r.posibleLimpiezaJs === true;
@@ -423,6 +459,7 @@ function initForm() {
   $('btn-cancel').addEventListener('click', () => {
     state.controller?.abort();
     showCard('c-progress', false);
+    setRunning(false);
   });
 
   $('btn-new-audit').addEventListener('click', () => {
