@@ -204,7 +204,7 @@ Requisitos (una sola vez, dentro de la carpeta del proyecto):
 npm install
 ```
 
-Instala `playwright-core` (no descarga navegadores: usa el Chrome o Edge que ya tengas instalado). Si no está instalado, la opción aparece deshabilitada y la app funciona igual solo con HTTP.
+Instala `playwright-core` (no descarga navegadores: usa el Chrome o Edge que ya tengas instalado). Si no está instalado, la opción aparece deshabilitada y la app funciona igual solo con HTTP. Guía paso a paso y solución de problemas: [INSTRUCTIVO-NAVEGADOR.md](INSTRUCTIVO-NAVEGADOR.md).
 
 ---
 
