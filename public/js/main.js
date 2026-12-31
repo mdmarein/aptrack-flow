@@ -64,6 +64,22 @@ function toast(msg) {
 // ════════════════════════════════════════════════════════════
 //  OPCIONES AVANZADAS (collapse)
 // ════════════════════════════════════════════════════════════
+// Habilita el checkbox "Verificar con navegador" solo si el server detecta
+// playwright-core + Chrome/Edge instalados.
+async function initBrowserOption() {
+  const chk = $('f-browser');
+  try {
+    const cap = await (await fetch('/api/capabilities')).json();
+    if (cap.navegador?.disponible) return;
+    chk.disabled = true;
+    chk.checked = false;
+    const hint = $('f-browser-hint');
+    hint.textContent = `${t('config.browser_na')}${cap.navegador?.motivo ? ` — ${cap.navegador.motivo}` : ''}`;
+  } catch {
+    chk.disabled = true;
+  }
+}
+
 function initAdvToggle() {
   const toggle = $('adv-toggle');
   const body = $('adv-body');
@@ -115,6 +131,7 @@ function readForm() {
     maxUrls: Number($('f-max-urls').value) || 30,
     delayMs: Number($('f-delay').value) || 0,
     timeoutMs: Number($('f-timeout').value) || 8000,
+    verificarNavegador: $('f-browser').checked && !$('f-browser').disabled,
   };
 }
 
@@ -245,6 +262,22 @@ function handleEvent(evt) {
       $('prog-visitadas').textContent = evt.visitadas;
       addLogRow('', evt.url, t('log.crawling'));
       break;
+    case 'navegador':
+      $('progress-status').textContent = `${t('progress.browser')} (${evt.indice}/${evt.total})`;
+      addLogRow('', evt.url, t('log.browser'));
+      break;
+    case 'navegador_no_disponible':
+      addLogRow('warn', '', `${t('log.browser_na')}${evt.motivo ? `: ${evt.motivo}` : ''}`);
+      break;
+    case 'test_navegador': {
+      // Reemplaza la fila HTTP por la versión medida con navegador.
+      const i = state.resultados.findIndex((r) => r.original === evt.original);
+      if (i !== -1) state.resultados[i] = evt;
+      const { ok, lost } = contarEstado(state.resultados);
+      $('prog-ok').textContent = ok;
+      $('prog-lost').textContent = lost;
+      break;
+    }
     case 'error_crawl':
       addLogRow('warn', evt.url, evt.error || t('log.error'));
       break;
@@ -355,7 +388,7 @@ function renderTable() {
         ? `<span class="badge badge-ok">${t('badge.no')}</span>`
         : '<span class="t-dim">—</span>';
     const jsWarnBadge = r.posibleLimpiezaJs
-      ? `<span class="badge badge-warn" title="${escapeHtml(t('badge.warn_title'))}">${t('badge.yes')}</span>`
+      ? `<span class="badge badge-warn" title="${escapeHtml(t(r.verificadoEnNavegador ? 'badge.warn_title_measured' : 'badge.warn_title'))}">${t('badge.yes')}</span>`
       : r.esError
         ? '<span class="t-dim">—</span>'
         : `<span class="badge badge-ok">${t('badge.no')}</span>`;
@@ -363,8 +396,9 @@ function renderTable() {
     // (sin el parámetro) en vez de la URL cruda que devolvió el servidor —
     // es lo que realmente va a ver el usuario en la barra de direcciones.
     const finalUrlMostrada = r.finalEstimadoTrasJs || r.final || r.error || '—';
-    const finalUrlClase = r.finalEstimadoTrasJs ? 'mono t-url t-estimate' : 'mono t-url';
-    const finalUrlTitle = r.finalEstimadoTrasJs
+    const esEstimada = !!r.finalEstimadoTrasJs && !r.verificadoEnNavegador; // medida con navegador ≠ estimada
+    const finalUrlClase = esEstimada ? 'mono t-url t-estimate' : 'mono t-url';
+    const finalUrlTitle = esEstimada
       ? `${t('table.js_estimated_title')}\n\n${t('table.js_estimated', r.finalEstimadoTrasJs)}\n${t('table.url_final')} (HTTP): ${r.final || ''}`
       : (r.final || '');
     return `
@@ -475,4 +509,5 @@ initTheme();
 initLang();
 initAdvToggle();
 initFilters();
+initBrowserOption();
 initForm();

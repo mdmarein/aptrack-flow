@@ -85,6 +85,10 @@
         <input type="number" id="f-timeout" min="1000" max="30000" step="500" value="8000">
       </div>
     </div>
+    <div class="field chk-field">
+      <label class="chk" for="f-browser"><input type="checkbox" id="f-browser"> <span data-i18n="config.browser">Verificar con navegador (Chrome)</span></label>
+      <span class="field-hint" id="f-browser-hint" data-i18n="config.browser_hint">Ejecuta el JavaScript de cada página y mide si realmente pierde el parámetro. Más lento (~2 s por URL).</span>
+    </div>
   </div>
 
   <div id="config-error" class="err-box hidden"></div>
