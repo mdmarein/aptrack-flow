@@ -1,6 +1,6 @@
 {
   "name": "aptrack-flow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "APTrack-Flow · Auditoría de supervivencia de parámetros de tracking",
   "main": "server.js",
   "scripts": {

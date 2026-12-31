@@ -6,7 +6,7 @@
 
 **Tracking Parameter Audit**
 
-![version](https://img.shields.io/badge/version-0.1.0-blue) ![license](https://img.shields.io/badge/license-AGPL--3.0-green) ![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
+![version](https://img.shields.io/badge/version-0.2.0-blue) ![license](https://img.shields.io/badge/license-AGPL--3.0-green) ![node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)
 
 **Versión en español:** [README.md](README.md)
 
