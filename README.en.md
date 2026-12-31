@@ -139,6 +139,29 @@ You can create a desktop shortcut with an icon to open APTrack Flow with a doubl
 
 > If you get a permissions error, right-click → **Run as administrator**.
 
+#### Linux — Create a launcher
+
+Creates an **"APTrack Flow"** entry in the applications menu (with an icon) and a copy on the desktop. It works on the usual desktops (GNOME, KDE Plasma, XFCE, Cinnamon, MATE…).
+
+1. Open a terminal **inside the project folder** (`cd path/to/aptrack-flow`)
+2. Run:
+   ```bash
+   bash tools/make-linux-launcher.sh
+   ```
+3. Look for **"APTrack Flow"** in the applications menu, or use the desktop icon
+4. If the desktop icon has no icon or does not open (happens on GNOME): right-click → **Allow Launching**
+
+Notes:
+
+- **No `sudo` required**: everything is installed in your user folder (`~/.local/share/applications` and `~/.local/share/icons`).
+- **A terminal window opens with the server**, on purpose: that is where you see errors if something fails. To stop the app, close that window or press `Ctrl+C`. The browser opens by itself at `http://localhost:3300`.
+- It needs **Node.js 18+** installed (see [Before you start](#before-you-start-install-nodejs)). If it is missing, the launcher is still created but the app will not start until you install it.
+- **If you move or rename the project folder**, run the script again: the launcher stores the absolute path.
+- If an earlier instance is already on port 3300, `start.sh` closes it before starting. It uses `lsof` and, if that is not installed (minimal distributions), `ss` or `fuser`.
+- **To uninstall:** `bash tools/make-linux-launcher.sh --uninstall` (removes the launcher and icons; the project folder is untouched).
+- The script was tested by simulating Linux from macOS (including paths with spaces and special characters), **but not on a real distribution**. If something does not work on yours, open an issue with your distro and desktop.
+- To use browser verification on Linux you need **Google Chrome or Microsoft Edge** installed (a Chromium from the package manager is not detected).
+
 ---
 
 ### Opening the app in your browser
@@ -253,6 +276,7 @@ aptrack-flow/
 └── tools/
     ├── make-mac-app.sh        Creates "APTrack Flow.app" (Mac)
     ├── make-win-shortcut.bat  Creates Desktop shortcut (Windows)
+    ├── make-linux-launcher.sh Creates a .desktop launcher with icon (Linux)
     ├── launch-windows.vbs     Silent launcher (Windows)
     └── icons/                 AppIcon.icns / APTrack-flow.ico
 ```

@@ -139,6 +139,29 @@ Podés crear un acceso directo con ícono en tu escritorio para abrir APTrack-Fl
 
 > Si aparece un error de permisos, clic derecho → **Ejecutar como administrador**.
 
+#### Linux — Crear un lanzador
+
+Crea una entrada **"APTrack Flow"** en el menú de aplicaciones (con ícono) y una copia en el escritorio. Funciona en los escritorios habituales (GNOME, KDE Plasma, XFCE, Cinnamon, MATE…).
+
+1. Abrí una terminal **dentro de la carpeta del proyecto** (`cd ruta/a/aptrack-flow`)
+2. Ejecutá:
+   ```bash
+   bash tools/make-linux-launcher.sh
+   ```
+3. Buscá **"APTrack Flow"** en el menú de aplicaciones, o usá el ícono del escritorio
+4. Si el ícono del escritorio aparece sin ícono o no abre (pasa en GNOME): clic derecho → **Permitir ejecución** (*Allow Launching*)
+
+Aclaraciones:
+
+- **No requiere `sudo`**: todo se instala en tu carpeta de usuario (`~/.local/share/applications` y `~/.local/share/icons`).
+- **Se abre una ventana de terminal con el servidor**, a propósito: ahí ves los errores si algo falla. Para detener la app, cerrá esa ventana o presioná `Ctrl+C`. El navegador se abre solo en `http://localhost:3300`.
+- Necesita **Node.js 18+** instalado (ver [Antes de empezar](#antes-de-empezar-instalar-nodejs)). Si falta, el lanzador se crea igual pero la app no arranca hasta que lo instales.
+- **Si movés o renombrás la carpeta del proyecto**, volvé a correr el script: el lanzador guarda la ruta absoluta.
+- Si ya hay una instancia anterior en el puerto 3300, `start.sh` la cierra antes de arrancar. Usa `lsof` y, si no está instalado (distribuciones mínimas), `ss` o `fuser`.
+- **Para desinstalar:** `bash tools/make-linux-launcher.sh --uninstall` (borra el lanzador y los íconos; la carpeta del proyecto no se toca).
+- El script se probó simulando Linux desde macOS (incluyendo rutas con espacios y caracteres especiales), **pero no en una distribución real**. Si algo no funciona en la tuya, abrí un issue con tu distro y escritorio.
+- Para usar la verificación con navegador en Linux hace falta **Google Chrome o Microsoft Edge** instalados (no se detecta un Chromium del gestor de paquetes).
+
 ---
 
 ### Abrir la aplicación en el navegador
@@ -253,6 +276,7 @@ aptrack-flow/
 └── tools/
     ├── make-mac-app.sh        Crea "APTrack-Flow.app" (Mac)
     ├── make-win-shortcut.bat  Crea acceso directo (Windows)
+    ├── make-linux-launcher.sh Crea lanzador .desktop con ícono (Linux)
     ├── launch-windows.vbs     Lanzador silencioso (Windows)
     └── icons/                 AppIcon.icns / APTrack-flow.ico
 ```

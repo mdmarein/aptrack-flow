@@ -43,7 +43,8 @@ aptrack-flow/
 │           └── i18n.js    Diccionario ES/EN
 └── tools/
     ├── make-mac-app.sh    Genera APTrack Flow.app (Mac)
-    └── make-win-shortcut.bat
+    ├── make-win-shortcut.bat
+    └── make-linux-launcher.sh   Lanzador .desktop con ícono (Linux); --uninstall para quitarlo
 ```
 
 ---
