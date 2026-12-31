@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
 const { exec } = require('child_process');
-const { auditarSitio } = require('./lib/link-auditor');
+const { auditarSitio, verificarEnNavegador } = require('./lib/link-auditor');
 const { disponibilidad: disponibilidadNavegador } = require('./lib/browser-check');
 
 const PORT = process.env.PORT || 3300;
@@ -54,6 +54,33 @@ function json(res, code, data) {
   res.end(body);
 }
 
+// Abre una respuesta NDJSON y devuelve { enviar, controller }. Si el cliente
+// corta la conexión (cancelar / cerrar pestaña), `controller` aborta el trabajo.
+function iniciarStream(res) {
+  res.writeHead(200, {
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Transfer-Encoding': 'chunked',
+  });
+  const enviar = (evento) => {
+    if (res.writableEnded || res.destroyed) return;
+    res.write(JSON.stringify(evento) + '\n');
+  };
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+  return { enviar, controller };
+}
+
+// Opciones numéricas comunes a auditoría y verificación, ya acotadas.
+function leerOpciones(body, signal) {
+  const { maxUrls, delayMs, timeoutMs } = body;
+  const opciones = { signal };
+  if (maxUrls) opciones.maxUrls = Math.min(Math.max(Number(maxUrls) || 30, 1), 200);
+  if (delayMs != null) opciones.delayEntreRequestsMs = Math.max(Number(delayMs) || 0, 0);
+  if (timeoutMs) opciones.timeoutMs = Math.max(Number(timeoutMs) || 8000, 1000);
+  return opciones;
+}
+
 // ── Ruta de auditoría: streaming NDJSON (una línea JSON por evento) ──
 // Se eligió streaming sobre fetch (POST) en vez de EventSource (que solo
 // soporta GET) para poder mandar la config de la auditoría en el body.
@@ -65,7 +92,8 @@ async function handleAudit(req, res) {
     return json(res, 400, { error: e.message });
   }
 
-  const { url: urlInicio, paramNombre, paramValor, maxUrls, delayMs, timeoutMs, verificarNavegador } = body || {};
+  body = body || {};
+  const { url: urlInicio, paramNombre, paramValor, verificarNavegador } = body;
 
   if (!urlInicio || !paramNombre || !paramValor) {
     return json(res, 400, { error: 'Faltan campos: url, paramNombre, paramValor' });
@@ -82,26 +110,9 @@ async function handleAudit(req, res) {
     return json(res, 400, { error: 'URL inválida' });
   }
 
-  res.writeHead(200, {
-    'Content-Type': 'application/x-ndjson; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Transfer-Encoding': 'chunked',
-  });
-
-  const enviar = (evento) => {
-    if (res.writableEnded || res.destroyed) return;
-    res.write(JSON.stringify(evento) + '\n');
-  };
-
-  // Si el cliente corta la conexión (cancelar / cerrar pestaña), frenamos la auditoría.
-  const controller = new AbortController();
-  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
-
-  const opciones = { signal: controller.signal };
+  const { enviar, controller } = iniciarStream(res);
+  const opciones = leerOpciones(body, controller.signal);
   if (verificarNavegador === true) opciones.verificarConNavegador = true;
-  if (maxUrls) opciones.maxUrls = Math.min(Math.max(Number(maxUrls) || 30, 1), 200);
-  if (delayMs != null) opciones.delayEntreRequestsMs = Math.max(Number(delayMs) || 0, 0);
-  if (timeoutMs) opciones.timeoutMs = Math.max(Number(timeoutMs) || 8000, 1000);
 
   try {
     const resultado = await auditarSitio(
@@ -118,9 +129,76 @@ async function handleAudit(req, res) {
   }
 }
 
+// ── Verificación con navegador de una selección de resultados ──
+// El cliente manda los resultados HTTP que eligió el usuario; se reconstruye
+// cada uno con solo los campos esperados (nunca se confía en el resto).
+const MAX_VERIFICAR = 200;
+
+function sanearResultado(r) {
+  if (!r || typeof r !== 'object' || typeof r.original !== 'string') return null;
+  try {
+    if (!['http:', 'https:'].includes(new URL(r.original).protocol)) return null;
+  } catch { return null; }
+  const out = {
+    original: r.original,
+    final: typeof r.final === 'string' ? r.final : null,
+    sobrevive: r.sobrevive === true,
+    redirigida: typeof r.redirigida === 'boolean' ? r.redirigida : null,
+    posibleLimpiezaJs: r.posibleLimpiezaJs === true,
+    finalEstimadoTrasJs: typeof r.finalEstimadoTrasJs === 'string' ? r.finalEstimadoTrasJs : null,
+  };
+  if (Number.isFinite(r.status)) out.status = r.status;
+  if (typeof r.error === 'string') out.error = r.error;
+  if (typeof r.categoriaVerif === 'string') out.categoriaVerif = r.categoriaVerif;
+  return out;
+}
+
+async function handleVerify(req, res) {
+  let body;
+  try {
+    body = (await parseBody(req)) || {};
+  } catch (e) {
+    return json(res, 400, { error: e.message });
+  }
+
+  const { paramNombre, paramValor, resultados } = body;
+  if (typeof paramNombre !== 'string' || !paramNombre || typeof paramValor !== 'string' || !paramValor) {
+    return json(res, 400, { error: 'Faltan campos: paramNombre, paramValor' });
+  }
+  if (!Array.isArray(resultados) || !resultados.length) {
+    return json(res, 400, { error: 'No hay URLs para verificar' });
+  }
+  if (resultados.length > MAX_VERIFICAR) {
+    return json(res, 400, { error: `Máximo ${MAX_VERIFICAR} URLs por verificación` });
+  }
+  const limpios = resultados.map(sanearResultado);
+  if (limpios.some((r) => !r)) {
+    return json(res, 400, { error: 'Resultados inválidos' });
+  }
+
+  const { enviar, controller } = iniciarStream(res);
+  try {
+    const resumen = await verificarEnNavegador(
+      limpios,
+      { nombre: paramNombre, valor: paramValor },
+      leerOpciones(body, controller.signal),
+      enviar
+    );
+    if (!controller.signal.aborted) enviar({ tipo: 'final_verificacion', ...resumen });
+  } catch (err) {
+    if (!controller.signal.aborted) enviar({ tipo: 'error_fatal', error: err.message });
+  } finally {
+    res.end();
+  }
+}
+
 const API = {
   'POST /api/audit': handleAudit,
-  'GET /api/capabilities': async (req, res) => json(res, 200, { navegador: await disponibilidadNavegador() }),
+  'POST /api/verify': handleVerify,
+  'GET /api/capabilities': async (req, res) => {
+    const refresh = new URL(req.url, 'http://localhost').searchParams.get('refresh') === '1';
+    json(res, 200, { navegador: await disponibilidadNavegador({ refresh }) });
+  },
   'GET /api/health': (req, res) => json(res, 200, { ok: true, ts: Date.now(), port: Number(PORT) }),
 };
 

@@ -196,7 +196,20 @@ Both preferences are saved in `localStorage` and persist across sessions.
 
 ## Browser verification (optional)
 
-With the **Verify with browser (Chrome)** option under *Advanced options*, URLs that the HTTP check marked as "survives" are reloaded in a real headless Chrome/Edge that runs the page's JavaScript. This measures the URL that actually ends up in the address bar and removes the heuristic's false positives and negatives. It takes ~2 s per URL.
+When the HTTP audit finishes, the **Browser verification** panel appears: URLs are reloaded in a real headless Chrome/Edge that runs the page's JavaScript. This measures the URL that actually ends up in the address bar and removes the heuristic's false positives and negatives. It takes ~2 s per URL.
+
+The panel groups the URLs and **comes with the most useful ones already checked**; adjust by group or row by row before confirming:
+
+| Group | Default | What it is |
+|-------|---------|------------|
+| Recommended | ✅ checked | HTTP says "survives": JS could still strip the parameter |
+| Possible block | ✅ checked | 403/429/timeout errors: a real browser may get through where `fetch` cannot |
+| Real error | ☐ | 404/410 or other error: the page probably does not exist |
+| Lost over HTTP | ☐ | Redirect / meta-refresh already lost the parameter: a browser would do the same |
+
+- **Not now:** the panel collapses to a *Verify with browser…* button in the results footer. The audit is already complete without it.
+- **Always automatic:** under *Advanced options* (or in the panel) you can enable *auto-verify the recommended ones when finished*.
+- Verified rows show a *✓ browser* mark and the CSV includes a *Verified with browser* column.
 
 Requirements (one time, inside the project folder):
 
@@ -204,13 +217,13 @@ Requirements (one time, inside the project folder):
 npm install
 ```
 
-This installs `playwright-core` (it does not download browsers: it uses the Chrome or Edge you already have). If it is not installed, the option shows as disabled and the app works as before using HTTP only. Step-by-step guide and troubleshooting (in Spanish): [INSTRUCTIVO-NAVEGADOR.md](INSTRUCTIVO-NAVEGADOR.md).
+This installs `playwright-core` (it does not download browsers: it uses the Chrome or Edge you already have). If it is not installed, the panel tells you the command to run and offers an *I installed it, check again* button (no restart needed), and the app works as before using HTTP only. Step-by-step guide and troubleshooting (in Spanish): [INSTRUCTIVO-NAVEGADOR.md](INSTRUCTIVO-NAVEGADOR.md).
 
 ---
 
 ## Known limitations
 
-- By default it does not execute JavaScript — if a site redirects client-side (`location.replace()`) or strips parameters from the URL with JS after loading, the HTTP check can only detect it heuristically (known code patterns). To measure it for real, enable **Verify with browser** (see above).
+- By default it does not execute JavaScript — if a site redirects client-side (`location.replace()`) or strips parameters from the URL with JS after loading, the HTTP check can only detect it heuristically (known code patterns). To measure it for real, use **Browser verification** (see above).
 - Browser verification does not click cookie banners or interact with the page: a parameter lost only after an interaction is not detected. Some WAFs may also block an automated browser; in that case the URL is reported as an error.
 - Does follow `<meta http-equiv="refresh">`, which is a declarative HTML mechanism (no JS execution needed).
 - Some WAFs block HTTP clients not identified as a browser; the default User-Agent honestly identifies itself as an audit bot (avoids the most common block pattern: "claims to be a browser but doesn't behave like one"). As an additional fallback, if the response returns a typical block status (403/406/429/451/503), it automatically retries using the system's `curl`.

@@ -86,8 +86,8 @@
       </div>
     </div>
     <div class="field chk-field">
-      <label class="chk" for="f-browser"><input type="checkbox" id="f-browser"> <span data-i18n="config.browser">Verificar con navegador (Chrome)</span></label>
-      <span class="field-hint" id="f-browser-hint" data-i18n="config.browser_hint">Ejecuta el JavaScript de cada página y mide si realmente pierde el parámetro. Más lento (~2 s por URL).</span>
+      <label class="chk" for="f-browser"><input type="checkbox" id="f-browser"> <span data-i18n="config.browser">Verificar automáticamente las recomendadas al terminar (Chrome)</span></label>
+      <span class="field-hint" id="f-browser-hint" data-i18n="config.browser_hint">Al terminar el chequeo HTTP, re-verifica con navegador las URLs que sobreviven. Después podés elegir verificar otras.</span>
     </div>
   </div>
 
@@ -122,6 +122,43 @@
 
   <div class="sum-box" id="sum-box"></div>
 
+  <!-- Verificación con navegador: selección de URLs -->
+  <div class="verify-panel hidden" id="verify-panel">
+    <div class="verify-head">
+      <span class="verify-title" data-i18n="verify.title">Verificación con navegador</span>
+      <button class="btn btn-g btn-sm" id="verify-dismiss" data-i18n="verify.not_now">Ahora no</button>
+    </div>
+    <p class="verify-desc" data-i18n="verify.desc">Ejecuta el JavaScript de cada página para confirmar si realmente pierde el parámetro. ~2 s por URL.</p>
+    <div id="verify-groups" class="verify-groups"></div>
+    <div class="verify-quick">
+      <button class="fq" id="verify-sel-all" data-i18n="verify.all">Todas</button>
+      <button class="fq" id="verify-sel-none" data-i18n="verify.none">Ninguna</button>
+      <button class="fq" id="verify-sel-rec" data-i18n="verify.recommended">Solo recomendadas</button>
+      <span class="verify-summary" id="verify-summary"></span>
+    </div>
+    <div class="verify-actions">
+      <button class="btn btn-p btn-sm" id="verify-start"></button>
+      <button class="btn btn-cancel btn-sm hidden" id="verify-cancel" data-i18n="progress.cancel">Cancelar</button>
+      <span class="verify-progress" id="verify-progress"></span>
+    </div>
+    <label class="chk verify-auto" for="verify-auto"><input type="checkbox" id="verify-auto"> <span data-i18n="verify.auto">Verificar siempre las recomendadas al terminar</span></label>
+  </div>
+
+  <!-- Verificación no disponible (sin librería o sin navegador) -->
+  <div class="verify-panel verify-na hidden" id="verify-na">
+    <div class="verify-head">
+      <span class="verify-title" data-i18n="verify.na_title">Verificación con navegador no disponible</span>
+      <button class="btn btn-g btn-sm" id="verify-na-dismiss" data-i18n="verify.not_now">Ahora no</button>
+    </div>
+    <p class="verify-desc" id="verify-na-msg"></p>
+    <div class="verify-cmd hidden" id="verify-cmd-box"><code class="mono">npm install</code><button class="btn btn-g btn-sm" id="verify-copy" data-i18n="verify.copy">Copiar</button></div>
+    <div class="verify-actions">
+      <button class="btn btn-p btn-sm" id="verify-recheck" data-i18n="verify.recheck">Ya lo instalé, volver a comprobar</button>
+      <a class="verify-guide" href="https://github.com/mdmarein/aptrack-flow/blob/main/INSTRUCTIVO-NAVEGADOR.md" target="_blank" rel="noopener" data-i18n="verify.guide">Ver instructivo</a>
+      <span class="verify-progress" id="verify-na-status"></span>
+    </div>
+  </div>
+
   <div class="atb">
     <button class="fb on" data-filter="all" data-i18n="filter.all">Todos</button>
     <button class="fb" data-filter="ok" data-i18n="filter.survive">Sobreviven</button>
@@ -135,6 +172,7 @@
     <table>
       <thead>
         <tr>
+          <th class="col-sel hidden" id="th-sel"></th>
           <th>#</th>
           <th data-i18n="table.status">Estado</th>
           <th data-i18n="table.url_original">URL original (con parámetro)</th>
@@ -149,6 +187,7 @@
   </div>
 
   <div class="results-footer">
+    <button class="btn btn-g btn-sm hidden" id="btn-verify-open" data-i18n="verify.reopen">Verificar con navegador…</button>
     <button class="btn btn-g btn-sm" id="btn-download-csv" data-i18n="results.download_csv">Descargar CSV</button>
     <button class="btn btn-g btn-sm" id="btn-new-audit" data-i18n="results.new_audit">Nueva auditoría</button>
   </div>
