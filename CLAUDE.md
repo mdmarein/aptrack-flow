@@ -19,8 +19,9 @@ node --watch server.js  # dev — hot-reload del server (alias: npm start)
 ```
 
 - Sin dependencias npm. Node.js v18+ requerido (usa `fetch` global nativo).
-- Escucha en `0.0.0.0:3300`. `PORT` configurable por env var.
+- Escucha solo en `127.0.0.1:3300`. `PORT` configurable por env var.
 - El server abre el browser automáticamente al iniciar (excepto en modo `--watch`).
+- **Sin CORS** y con validación de `Host`/`Origin` (solo localhost): el server hace fetch de URLs arbitrarias, así que no debe poder usarse desde otras webs ni por DNS rebinding.
 
 ---
 
@@ -74,14 +75,18 @@ HTTP puro, CommonJS (`require`). Payload máximo: 1 MB.
 
 **Eventos NDJSON emitidos:**
 ```js
-{ tipo: 'rastreando', url }                              // link interno encontrado
-{ tipo: 'testeando',  url }                              // empezando a testear esa URL
-{ tipo: 'resultado',  url, urlFinal, sobrevive, redirige, limpiezaJs, httpStatus, nota }
-{ tipo: 'error',      url, error }                       // error de red en esa URL
-{ tipo: 'curl_fallback', url }                           // reintentando con curl
-{ tipo: 'final', urlsVisitadas, urlsTesteadas, sobreviven, perdidos, redirigen, warnings }
-{ tipo: 'error_fatal', error }                           // fallo crítico no recuperable
+{ tipo: 'crawl',         url, visitadas }                 // URL que se está rastreando
+{ tipo: 'error_crawl',   url, error }                     // fallo al rastrear esa URL
+{ tipo: 'fallback_curl', url }                            // se reintentó con curl
+{ tipo: 'fuente',        total }                          // terminó el crawl, empieza el test
+{ tipo: 'test',  original, final, sobrevive, redirigida, status, viaFallback, posibleLimpiezaJs, finalEstimadoTrasJs }
+{ tipo: 'error_test', original, final, sobrevive: false, status?, error }  // error de red o HTTP no-2xx/3xx
+{ tipo: 'final', totalUrls, sobreviven, perdidos, redirigidos, advertencias, resultados }
+{ tipo: 'error_fatal', error }                            // fallo crítico no recuperable
 ```
+
+"perdido" = no sobrevive, o hubo redirect real, o se detectó limpieza JS (los errores cuentan como perdidos).
+Si el cliente corta la conexión, el server aborta la auditoría (`AbortSignal` hasta `auditarSitio`).
 
 **Por qué NDJSON sobre `POST` y no `EventSource`:** `EventSource` solo soporta `GET`, lo que impide mandar la config de la auditoría en el body. Se optó por `fetch()` con `ReadableStream` en el cliente.
 
@@ -89,7 +94,7 @@ HTTP puro, CommonJS (`require`). Payload máximo: 1 MB.
 
 ## Motor de auditoría — lib/link-auditor.js
 
-CommonJS puro, sin dependencias npm. Exporta `auditarSitio(url, param, opciones, onEvento)`.
+CommonJS puro, sin dependencias npm. Exporta `auditarSitio(url, param, opciones, onEvento)`. `opciones.signal` (AbortSignal) cancela el rastreo.
 
 ### Flujo
 
