@@ -27,15 +27,27 @@ Guía para instalar `playwright-core` y poder usar la opción **Verificar con na
 
 ## Instalación
 
-### 1. Abrí una terminal en la carpeta del proyecto
+### 1. Abrí una terminal **dentro de la carpeta del proyecto**
 
-**Mac / Linux**
+Este paso es el más importante: `npm install` solo funciona parado en la carpeta que contiene el archivo `package.json` (la carpeta `aptrack-flow`). Si lo corrés desde tu carpeta personal u otra, falla con `ENOENT ... package.json`.
+
+**Mac / Linux** — movete a la carpeta con `cd` (reemplazá la ruta por donde tengas el proyecto):
 
 ```bash
 cd ruta/a/aptrack-flow
 ```
 
+Tip: escribí `cd ` (con un espacio) y arrastrá la carpeta `aptrack-flow` desde Finder a la terminal; se completa sola la ruta. Después Enter.
+
 **Windows** — abrí la carpeta `aptrack-flow` en el Explorador, clic en la barra de direcciones, escribí `cmd` y Enter.
+
+**Comprobá que estás en el lugar correcto** antes de seguir:
+
+```bash
+ls package.json
+```
+
+(En Windows: `dir package.json`.) Si responde `package.json`, seguí. Si dice `No such file or directory`, todavía no estás en la carpeta del proyecto.
 
 ### 2. Instalá las dependencias
 
@@ -88,6 +100,7 @@ Detalles a tener en cuenta:
 
 | Síntoma | Causa y solución |
 |---------|------------------|
+| `npm error ENOENT ... Could not read package.json` | Corriste `npm install` fuera de la carpeta del proyecto (por ejemplo, en tu carpeta personal). Hacé `cd` a `aptrack-flow` y verificá con `ls package.json` (ver paso 1). |
 | `playwright-core no está instalado` | No se corrió `npm install` en la carpeta correcta, o no se reinició el server. Repetí los pasos 1–3. |
 | `No se encontró Chrome ni Edge instalado` | Instalá [Google Chrome](https://www.google.com/chrome/) o Microsoft Edge y reiniciá el server. |
 | `npm install` se queda colgado sin mostrar nada | Suele ser un **firewall de salida** (LuLu, Little Snitch, etc.) esperando que autorices a `node` o `npm` a conectarse a `registry.npmjs.org`. Buscá la alerta y permitila. También puede ser un problema de permisos en `~/.npm`: probá `npm install --cache ./.npm-cache` (podés borrar esa carpeta después). |
