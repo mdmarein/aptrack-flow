@@ -21,6 +21,7 @@ Le pasás la URL de un sitio y el nombre del parámetro a testear, y APTrack-Flo
 - Rastrea el sitio siguiendo links internos (`<a href>`) a partir de la URL inicial, y sigue también `<meta http-equiv="refresh">` cuando el sitio redirige así
 - A cada URL encontrada le agrega el parámetro de prueba y sigue los redirects hasta la página final
 - Detecta si el parámetro **sobrevivió** o se **perdió**, si hubo un redirect real, y si la página borra el parámetro con JavaScript después de cargar (`history.replaceState`/`pushState`)
+- Opcionalmente **verifica con un Chrome/Edge real** las URLs que elijas, para medir qué pasa cuando corre el JavaScript de la página (en vez de adivinarlo)
 - Muestra el progreso en vivo (log de rastreo y testeo, streaming)
 - Al finalizar, arma un resumen (retención %, redirects, errores) con tabla filtrable y numerada
 - Exporta los resultados a **CSV** con un clic
@@ -172,8 +173,9 @@ set PORT=8080 && node server.js   # Windows
    - URLs donde el parámetro se perdió
    - URLs con borrado por JavaScript (`history.replaceState`/`pushState`)
    - Errores de red
-6. **Tabla** — filtrá por estado (sobrevivió / perdido / error / redirect) con los botones de la tabla
-7. **Exportar** — descargá todos los resultados como CSV con el botón de descarga
+6. **Verificación con navegador (opcional)** — el panel que aparece arriba de la tabla permite re-verificar URLs con Chrome real; ya trae marcadas las más útiles (ver [Verificación con navegador](#verificación-con-navegador-opcional)). Si no te interesa, tocá *Ahora no*
+7. **Tabla** — filtrá por estado (sobrevivió / perdido / redirige / a verificar / errores) con los botones de la tabla
+8. **Exportar** — descargá todos los resultados como CSV con el botón de descarga
 
 ---
 
@@ -190,7 +192,7 @@ Ambas preferencias se guardan en `localStorage` y persisten entre sesiones.
 
 | Archivo | Contenido |
 |---------|-----------|
-| **CSV de resultados** | Una fila por URL auditada: estado (sobrevivió / perdido / error), URL final, tipo de redirect, notas de detección JS |
+| **CSV de resultados** | Una fila por URL auditada: estado (sobrevivió / perdido / error), URL original y final, si redirige, si hubo limpieza JS, status HTTP y si fue **verificada con navegador** |
 
 ---
 
@@ -223,7 +225,7 @@ Instala `playwright-core` (no descarga navegadores: usa el Chrome o Edge que ya 
 
 ## Limitaciones conocidas
 
-- Por defecto no ejecuta JavaScript — si un sitio redirige del lado del cliente (`location.replace()`) o borra parámetros de la URL con JS después de cargar, el chequeo HTTP solo puede detectarlo por heurística (patrones de código conocidos). Para medirlo de verdad, usá la **Verificación con navegador** (ver abajo).
+- Por defecto no ejecuta JavaScript — si un sitio redirige del lado del cliente (`location.replace()`) o borra parámetros de la URL con JS después de cargar, el chequeo HTTP solo puede detectarlo por heurística (patrones de código conocidos). Para medirlo de verdad, usá la **Verificación con navegador** (ver sección anterior).
 - La verificación con navegador no hace clic en banners de cookies ni interactúa con la página: un parámetro que se pierde recién tras una interacción no se detecta. Además, algunos WAF pueden bloquear un navegador automatizado; en ese caso la URL queda como error.
 - Sí sigue `<meta http-equiv="refresh">`, que es un mecanismo HTML declarativo (no requiere ejecutar JS).
 - Algunos WAFs bloquean clientes HTTP no identificados como navegador; el User-Agent por defecto se declara honestamente como bot de auditoría (evita el patrón de bloqueo más común: "dice ser un browser pero no se comporta como uno"). Como red de contención adicional, si la respuesta da un status típico de bloqueo (403/406/429/451/503), reintenta automáticamente con el `curl` del sistema.
@@ -234,16 +236,19 @@ Instala `playwright-core` (no descarga navegadores: usa el Chrome o Edge que ya 
 
 ```
 aptrack-flow/
-├── server.js                  Servidor HTTP puro (sin Express) — 1 endpoint de auditoría
+├── server.js                  Servidor HTTP puro (sin Express) — /api/audit, /api/verify, /api/capabilities, /api/health
 ├── start.sh / start.bat       Scripts de inicio por terminal
+├── package.json               Solo declara playwright-core como dependencia opcional
+├── INSTRUCTIVO-NAVEGADOR.md   Guía paso a paso para activar la verificación con navegador
 ├── lib/
-│   └── link-auditor.js        Motor: rastreo de links + test de parámetro + streaming NDJSON
+│   ├── link-auditor.js        Motor: rastreo de links + test de parámetro + streaming NDJSON
+│   └── browser-check.js       Verificación opcional con Chrome/Edge real (playwright-core)
 ├── public/
 │   ├── index.html
 │   ├── css/styles.css         Design tokens compartidos con DataB Flow
 │   ├── img/                   Favicons + logos
 │   └── js/
-│       ├── main.js            UI: formulario, progreso en vivo, resultados, export CSV
+│       ├── main.js            UI: formulario, progreso en vivo, resultados, verificación, export CSV
 │       └── modules/i18n.js    Internacionalización ES/EN
 └── tools/
     ├── make-mac-app.sh        Crea "APTrack-Flow.app" (Mac)
@@ -258,19 +263,20 @@ aptrack-flow/
 
 ### ¿Qué es?
 
-Una herramienta de auditoría de supervivencia de parámetros de tracking. Corre localmente en el navegador (`localhost:3300`), con backend Node.js y frontend en JavaScript vanilla. Sin dependencias npm. 100% offline salvo el acceso al sitio auditado.
+Una herramienta de auditoría de supervivencia de parámetros de tracking. Corre localmente en el navegador (`localhost:3300`), con backend Node.js y frontend en JavaScript vanilla. Sin dependencias npm obligatorias. 100% offline salvo el acceso al sitio auditado.
 
 ### Tech Stack
 
 | Capa | Tecnología |
 |------|-----------|
-| **Backend** | Node.js puro (sin Express), CommonJS, 0 dependencias externas, 1 endpoint REST |
+| **Backend** | Node.js puro (sin Express), CommonJS, 0 dependencias obligatorias (`playwright-core` opcional), 4 endpoints (`/api/audit`, `/api/verify`, `/api/capabilities`, `/api/health`) |
 | **Frontend** | JavaScript ES6 modules + Vanilla JS, CSS3 con variables para temas claro/oscuro |
 | **HTTP** | `fetch` nativo de Node 18+, `AbortController` para timeout manual |
 | **Streaming** | NDJSON sobre `POST` — una línea JSON por evento de progreso |
-| **Crawling** | Regex sobre `<a href>` + detección de `<meta http-equiv="refresh">` — sin parser DOM |
+| **Crawling** | Regex sobre `<a href>` (decodifica entidades HTML) + detección de `<meta http-equiv="refresh">` — sin parser DOM |
+| **Verificación JS** | Opcional: `playwright-core` sobre el Chrome/Edge del sistema, solo para las URLs elegidas |
 | **Export** | Generación de CSV en el cliente con descarga vía Blob URL |
-| **Storage** | `localStorage` para preferencias de UI (idioma, tema) — sin base de datos |
+| **Storage** | `localStorage` para preferencias de UI (idioma, tema, verificación automática) — sin base de datos |
 
 ### Flujo de datos
 
@@ -280,6 +286,10 @@ URL + parámetro → POST /api/audit
     → Por cada URL: agregar parámetro + seguir redirects → detectar supervivencia
     → Streaming NDJSON → Frontend renderiza progreso en vivo
     → Resumen final → Tabla filtrable + Export CSV
+
+(opcional) URLs elegidas → POST /api/verify
+    → Chrome/Edge headless carga cada URL, ejecuta el JS y lee la URL final
+    → Streaming NDJSON → cada fila se actualiza en vivo
 ```
 
 ### Decisiones de arquitectura clave
@@ -288,6 +298,8 @@ URL + parámetro → POST /api/audit
 - **NDJSON sobre SSE** — se usa `POST` con streaming en lugar de `EventSource` (que solo soporta GET) para poder enviar la config de la auditoría en el body
 - **Regex sobre DOMParser** — extrae links con regex sobre el HTML crudo, sin árbol DOM, para mantener cero dependencias
 - **Fallback a curl** — si un WAF bloquea con 403/406/429/451/503, reintenta automáticamente con `curl` del sistema
+- **Solo local y sin CORS** — el server escucha únicamente en `127.0.0.1`, no habilita CORS y rechaza `Host`/`Origin` que no sean localhost: como descarga URLs arbitrarias, no debe poder usarse desde otras páginas web ni por DNS rebinding
+- **Verificación en dos pasos** — `/api/audit` (solo HTTP, rápido) y, a elección del usuario, `/api/verify` con las URLs seleccionadas; el server vuelve a armar cada resultado con campos permitidos y valida el origen
 - **Zero deps (por defecto)** — sin `npm install`, fácil de deployar en cualquier entorno con Node.js 18+. Única excepción: `playwright-core` como `optionalDependencies`, solo para la verificación opcional con navegador
 
 ---
