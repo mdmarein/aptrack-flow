@@ -196,7 +196,20 @@ Ambas preferencias se guardan en `localStorage` y persisten entre sesiones.
 
 ## Verificación con navegador (opcional)
 
-Con la opción **Verificar con navegador (Chrome)** en *Opciones avanzadas*, las URLs que el chequeo HTTP dio por "sobreviven" se vuelven a cargar en un Chrome/Edge real (headless) que ejecuta el JavaScript de la página. Así se mide la URL que realmente queda en la barra de direcciones, y desaparecen los falsos positivos y negativos de la heurística. Tarda ~2 s por URL.
+Al terminar la auditoría HTTP aparece el panel **Verificación con navegador**: las URLs se vuelven a cargar en un Chrome/Edge real (headless) que ejecuta el JavaScript de la página. Así se mide la URL que realmente queda en la barra de direcciones, y desaparecen los falsos positivos y negativos de la heurística. Tarda ~2 s por URL.
+
+El panel agrupa las URLs y **ya trae marcadas las más útiles**; podés ajustar por grupo o fila por fila antes de confirmar:
+
+| Grupo | Por defecto | Qué es |
+|-------|-------------|--------|
+| Recomendadas | ✅ marcado | HTTP dice "sobrevive": el JS podría borrar el parámetro |
+| Posible bloqueo | ✅ marcado | Error 403/429/timeout…: un navegador real puede pasar donde `fetch` no |
+| Error real | ☐ | 404/410 u otro error: la página probablemente no existe |
+| Perdidas por HTTP | ☐ | Redirect / meta-refresh ya perdió el parámetro: el navegador haría lo mismo |
+
+- **Ahora no:** el panel se pliega y queda un botón *Verificar con navegador…* en el pie de resultados. La auditoría ya está completa sin esto.
+- **Siempre automático:** en *Opciones avanzadas* (o en el panel) podés activar *verificar automáticamente las recomendadas al terminar*.
+- Las filas verificadas muestran el sello *✓ navegador* y el CSV incluye la columna *Verificada con navegador*.
 
 Requisitos (una sola vez, dentro de la carpeta del proyecto):
 
@@ -204,13 +217,13 @@ Requisitos (una sola vez, dentro de la carpeta del proyecto):
 npm install
 ```
 
-Instala `playwright-core` (no descarga navegadores: usa el Chrome o Edge que ya tengas instalado). Si no está instalado, la opción aparece deshabilitada y la app funciona igual solo con HTTP. Guía paso a paso y solución de problemas: [INSTRUCTIVO-NAVEGADOR.md](INSTRUCTIVO-NAVEGADOR.md).
+Instala `playwright-core` (no descarga navegadores: usa el Chrome o Edge que ya tengas instalado). Si no está instalado, el panel te lo avisa con el comando a ejecutar y un botón *Ya lo instalé, volver a comprobar* (sin reiniciar), y la app funciona igual solo con HTTP. Guía paso a paso y solución de problemas: [INSTRUCTIVO-NAVEGADOR.md](INSTRUCTIVO-NAVEGADOR.md).
 
 ---
 
 ## Limitaciones conocidas
 
-- Por defecto no ejecuta JavaScript — si un sitio redirige del lado del cliente (`location.replace()`) o borra parámetros de la URL con JS después de cargar, el chequeo HTTP solo puede detectarlo por heurística (patrones de código conocidos). Para medirlo de verdad, activá **Verificar con navegador** (ver abajo).
+- Por defecto no ejecuta JavaScript — si un sitio redirige del lado del cliente (`location.replace()`) o borra parámetros de la URL con JS después de cargar, el chequeo HTTP solo puede detectarlo por heurística (patrones de código conocidos). Para medirlo de verdad, usá la **Verificación con navegador** (ver abajo).
 - La verificación con navegador no hace clic en banners de cookies ni interactúa con la página: un parámetro que se pierde recién tras una interacción no se detecta. Además, algunos WAF pueden bloquear un navegador automatizado; en ese caso la URL queda como error.
 - Sí sigue `<meta http-equiv="refresh">`, que es un mecanismo HTML declarativo (no requiere ejecutar JS).
 - Algunos WAFs bloquean clientes HTTP no identificados como navegador; el User-Agent por defecto se declara honestamente como bot de auditoría (evita el patrón de bloqueo más común: "dice ser un browser pero no se comporta como uno"). Como red de contención adicional, si la respuesta da un status típico de bloqueo (403/406/429/451/503), reintenta automáticamente con el `curl` del sistema.

@@ -76,19 +76,28 @@ curl http://localhost:3300/api/capabilities
 - Respuesta `{"navegador":{"disponible":true}}` → todo listo.
 - Respuesta con `"disponible":false` → mirá el campo `motivo` y la sección *Problemas frecuentes*.
 
-También lo ves en la app: en **Opciones avanzadas**, el checkbox **Verificar con navegador (Chrome)** debe estar habilitado. Si está deshabilitado, debajo muestra el motivo.
+También lo ves en la app: en **Opciones avanzadas**, el checkbox **Verificar automáticamente las recomendadas al terminar (Chrome)** debe estar habilitado. Si está deshabilitado, debajo muestra el motivo. Y al terminar una auditoría, en lugar del panel "Verificación con navegador" vas a ver el aviso "no disponible" con el comando a ejecutar.
 
 ---
 
 ## Cómo se usa
 
-1. Completá la URL y el parámetro como siempre.
-2. En **Opciones avanzadas**, tildá **Verificar con navegador (Chrome)**.
-3. Iniciá la auditoría. Después del test HTTP vas a ver el progreso *"Verificando en navegador (n/N)"*.
+1. Completá la URL y el parámetro como siempre e iniciá la auditoría. El chequeo HTTP corre primero, como siempre.
+2. Al terminar aparece el panel **Verificación con navegador**, con las URLs agrupadas y **ya marcadas las más útiles**:
+   - ✅ **Recomendadas** — HTTP dice "sobrevive" (el JS podría borrar el parámetro).
+   - ✅ **Posible bloqueo** — errores 403/429/timeout (un navegador real a veces pasa donde `fetch` no).
+   - ☐ **Error real** — 404/410 u otro error (la página probablemente no existe).
+   - ☐ **Perdidas por HTTP** — redirect / meta-refresh (un navegador haría lo mismo).
+3. Ajustá la selección por grupo, con los atajos *Todas / Ninguna / Solo recomendadas*, o fila por fila con los checkboxes de la tabla. El panel te dice cuántas URLs elegiste y cuánto tardaría.
+4. Tocá **Verificar N URLs**. Vas a ver *"Verificando (n/N)"* y cada fila se actualiza en vivo. Podés **Cancelar** y se conserva lo ya verificado.
+
+Si no querés verificar, tocá **Ahora no**: el panel se pliega y queda el botón *Verificar con navegador…* en el pie de los resultados por si cambiás de idea.
+
+**Atajo:** si siempre querés verificar las recomendadas, tildá *Verificar automáticamente las recomendadas al terminar* (en Opciones avanzadas o en el panel). Se recuerda para la próxima vez.
 
 Detalles a tener en cuenta:
 
-- Solo se re-verifican las URLs que HTTP dio por "sobreviven".
+- Las filas ya verificadas muestran el sello *✓ navegador* y el CSV agrega la columna *Verificada con navegador*.
 - Tarda unos **2 segundos por URL**, así que con muchas URLs la auditoría se alarga.
 - Se abre Chrome/Edge **en segundo plano** (sin ventana visible).
 - Un parámetro que la página pierde recién después de que el usuario interactúa (por ejemplo, al aceptar un banner de cookies) **no se detecta**.
@@ -105,7 +114,7 @@ Detalles a tener en cuenta:
 | `No se encontró Chrome ni Edge instalado` | Instalá [Google Chrome](https://www.google.com/chrome/) o Microsoft Edge y reiniciá el server. |
 | `npm install` se queda colgado sin mostrar nada | Suele ser un **firewall de salida** (LuLu, Little Snitch, etc.) esperando que autorices a `node` o `npm` a conectarse a `registry.npmjs.org`. Buscá la alerta y permitila. También puede ser un problema de permisos en `~/.npm`: probá `npm install --cache ./.npm-cache` (podés borrar esa carpeta después). |
 | `EACCES` / error de permisos | No uses `sudo`. Corré el comando en una carpeta donde tengas permisos de escritura (por ejemplo, tu carpeta de Documentos). |
-| El checkbox sigue deshabilitado tras instalar | Reiniciá el server (el estado se detecta al primer uso y queda guardado) y recargá la página con Cmd/Ctrl + Shift + R. |
+| La app sigue diciendo "no disponible" tras instalar | Tocá **Ya lo instalé, volver a comprobar** en el aviso (no hace falta reiniciar el server). Para que el checkbox de Opciones avanzadas también se habilite, recargá la página. |
 | `npm: command not found` | Node.js no está instalado o no está en el PATH. Ver la sección "Antes de empezar: instalar Node.js" del README. |
 
 ---
