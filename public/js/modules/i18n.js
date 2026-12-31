@@ -32,6 +32,9 @@ const DICT = {
     'config.max_urls':       'Máx. URLs a rastrear',
     'config.delay':          'Delay entre requests (ms)',
     'config.timeout':        'Timeout por request (ms)',
+    'config.browser':        'Verificar con navegador (Chrome)',
+    'config.browser_hint':   'Ejecuta el JavaScript de cada página y mide si realmente pierde el parámetro. Más lento (~2 s por URL).',
+    'config.browser_na':     'No disponible en esta máquina',
     'config.start_btn':      'Iniciar auditoría',
 
     // ── Card B: progreso ─────────────────────────────────────────
@@ -41,6 +44,7 @@ const DICT = {
     'progress.lost':         'Perdidos',
     'progress.crawling':     'Rastreando…',
     'progress.testing':      'Testeando parámetro',
+    'progress.browser':      'Verificando en navegador',
     'progress.done':         'Completado',
     'progress.cancel':       'Cancelar',
 
@@ -48,6 +52,8 @@ const DICT = {
     'log.crawling':          'rastreando',
     'log.error':             'error',
     'log.curl_fallback':     'vía curl (fallback)',
+    'log.browser':           'verificando en navegador…',
+    'log.browser_na':        'Navegador no disponible — se mantiene el resultado HTTP',
     'log.survives':          'sobrevive',
     'log.lost':              'perdido',
 
@@ -84,6 +90,7 @@ const DICT = {
     'badge.yes':             'Sí',
     'badge.no':              'No',
     'badge.warn_title':      'El servidor entrega el parámetro, pero esta página lo borra de la URL con JavaScript (history.replaceState/pushState) apenas carga — un navegador real podría perderlo. Verificá manualmente.',
+    'badge.warn_title_measured': 'Medido en un navegador real: el servidor entrega el parámetro, pero la página lo borra de la URL con JavaScript al cargar.',
     'table.js_estimated':    (url) => `estimado tras limpieza JS: ${url}`,
     'table.js_estimated_title': 'Estimación heurística: asume que el script borra todo el query string. No se ejecutó el JS real — el sitio podría comportarse distinto.',
 
@@ -133,6 +140,9 @@ const DICT = {
     'config.max_urls':       'Max. URLs to crawl',
     'config.delay':          'Delay between requests (ms)',
     'config.timeout':        'Timeout per request (ms)',
+    'config.browser':        'Verify with browser (Chrome)',
+    'config.browser_hint':   'Runs each page\'s JavaScript and measures whether it really loses the parameter. Slower (~2 s per URL).',
+    'config.browser_na':     'Not available on this machine',
     'config.start_btn':      'Start audit',
 
     // ── Card B: progress ─────────────────────────────────────────
@@ -142,6 +152,7 @@ const DICT = {
     'progress.lost':         'Lost',
     'progress.crawling':     'Crawling…',
     'progress.testing':      'Testing parameter',
+    'progress.browser':      'Verifying in browser',
     'progress.done':         'Done',
     'progress.cancel':       'Cancel',
 
@@ -149,6 +160,8 @@ const DICT = {
     'log.crawling':          'crawling',
     'log.error':             'error',
     'log.curl_fallback':     'via curl (fallback)',
+    'log.browser':           'verifying in browser…',
+    'log.browser_na':        'Browser not available — keeping the HTTP result',
     'log.survives':          'survives',
     'log.lost':              'lost',
 
@@ -185,6 +198,7 @@ const DICT = {
     'badge.yes':             'Yes',
     'badge.no':              'No',
     'badge.warn_title':      'The server delivers the parameter, but this page strips it from the URL with JavaScript (history.replaceState/pushState) right after loading — a real browser could lose it. Verify manually.',
+    'badge.warn_title_measured': 'Measured in a real browser: the server delivers the parameter, but the page strips it from the URL with JavaScript on load.',
     'table.js_estimated':    (url) => `estimated after JS cleanup: ${url}`,
     'table.js_estimated_title': 'Heuristic estimate: assumes the script strips the whole query string. The real JS was not executed — the site could behave differently.',
 

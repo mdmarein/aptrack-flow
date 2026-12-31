@@ -57,6 +57,10 @@ body.light ::-webkit-scrollbar-thumb{background:var(--bhi)}
 .field{flex:1;min-width:180px;display:flex;flex-direction:column;gap:5px}
 .field label{font-size:11px;color:var(--t1);font-weight:500}
 .field-hint{font-size:10px;color:var(--t2)}
+.chk-field{margin-top:12px}
+.chk{display:flex;align-items:center;gap:8px;cursor:pointer}
+.chk input{accent-color:var(--accent);width:14px;height:14px;margin:0}
+.chk input:disabled+span{color:var(--t3);cursor:not-allowed}
 select,input[type=text],input[type=number],input[type=url]{
   background:var(--s2);border:1px solid var(--border);border-radius:var(--rs);color:var(--t0);
   font-family:var(--mono);font-size:12px;padding:8px 10px;outline:none;transition:border-color .15s;width:100%;
