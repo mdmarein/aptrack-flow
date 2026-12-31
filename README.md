@@ -10,7 +10,7 @@
 
 **English version:** [README.en.md](README.en.md)
 
-Herramienta local y gratuita para auditar si los parámetros de tracking de campañas (`gclid`, `utm_*`, `fbclid`, etc.) sobreviven la navegación y los redirects dentro de un sitio web. Todo corre en tu computadora — sin dependencias npm, sin servicios externos.
+Herramienta local y gratuita para auditar si los parámetros de tracking de campañas (`gclid`, `utm_*`, `fbclid`, etc.) sobreviven la navegación y los redirects dentro de un sitio web. Todo corre en tu computadora — sin servicios externos y sin dependencias npm obligatorias (la verificación con navegador es opcional).
 
 ---
 
@@ -194,9 +194,24 @@ Ambas preferencias se guardan en `localStorage` y persisten entre sesiones.
 
 ---
 
+## Verificación con navegador (opcional)
+
+Con la opción **Verificar con navegador (Chrome)** en *Opciones avanzadas*, las URLs que el chequeo HTTP dio por "sobreviven" se vuelven a cargar en un Chrome/Edge real (headless) que ejecuta el JavaScript de la página. Así se mide la URL que realmente queda en la barra de direcciones, y desaparecen los falsos positivos y negativos de la heurística. Tarda ~2 s por URL.
+
+Requisitos (una sola vez, dentro de la carpeta del proyecto):
+
+```bash
+npm install
+```
+
+Instala `playwright-core` (no descarga navegadores: usa el Chrome o Edge que ya tengas instalado). Si no está instalado, la opción aparece deshabilitada y la app funciona igual solo con HTTP.
+
+---
+
 ## Limitaciones conocidas
 
-- No ejecuta JavaScript — si un sitio redirige del lado del cliente (`location.replace()`) o borra parámetros de la URL con JS después de cargar, APTrack-Flow solo puede detectarlo por heurística (patrones de código conocidos), no confirmarlo con certeza — necesitaría un navegador headless para eso.
+- Por defecto no ejecuta JavaScript — si un sitio redirige del lado del cliente (`location.replace()`) o borra parámetros de la URL con JS después de cargar, el chequeo HTTP solo puede detectarlo por heurística (patrones de código conocidos). Para medirlo de verdad, activá **Verificar con navegador** (ver abajo).
+- La verificación con navegador no hace clic en banners de cookies ni interactúa con la página: un parámetro que se pierde recién tras una interacción no se detecta. Además, algunos WAF pueden bloquear un navegador automatizado; en ese caso la URL queda como error.
 - Sí sigue `<meta http-equiv="refresh">`, que es un mecanismo HTML declarativo (no requiere ejecutar JS).
 - Algunos WAFs bloquean clientes HTTP no identificados como navegador; el User-Agent por defecto se declara honestamente como bot de auditoría (evita el patrón de bloqueo más común: "dice ser un browser pero no se comporta como uno"). Como red de contención adicional, si la respuesta da un status típico de bloqueo (403/406/429/451/503), reintenta automáticamente con el `curl` del sistema.
 
@@ -260,7 +275,7 @@ URL + parámetro → POST /api/audit
 - **NDJSON sobre SSE** — se usa `POST` con streaming en lugar de `EventSource` (que solo soporta GET) para poder enviar la config de la auditoría en el body
 - **Regex sobre DOMParser** — extrae links con regex sobre el HTML crudo, sin árbol DOM, para mantener cero dependencias
 - **Fallback a curl** — si un WAF bloquea con 403/406/429/451/503, reintenta automáticamente con `curl` del sistema
-- **Zero deps** — sin `npm install`, fácil de deployar en cualquier entorno con Node.js 18+
+- **Zero deps (por defecto)** — sin `npm install`, fácil de deployar en cualquier entorno con Node.js 18+. Única excepción: `playwright-core` como `optionalDependencies`, solo para la verificación opcional con navegador
 
 ---
 

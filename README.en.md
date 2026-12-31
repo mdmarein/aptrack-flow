@@ -10,7 +10,7 @@
 
 **Versión en español:** [README.md](README.md)
 
-A free, local tool to audit whether tracking parameters (`gclid`, `utm_*`, `fbclid`, etc.) survive navigation and redirects on a website. Everything runs on your computer — no npm dependencies, no external services.
+A free, local tool to audit whether tracking parameters (`gclid`, `utm_*`, `fbclid`, etc.) survive navigation and redirects on a website. Everything runs on your computer — no external services and no mandatory npm dependencies (browser verification is optional).
 
 ---
 
@@ -194,9 +194,24 @@ Both preferences are saved in `localStorage` and persist across sessions.
 
 ---
 
+## Browser verification (optional)
+
+With the **Verify with browser (Chrome)** option under *Advanced options*, URLs that the HTTP check marked as "survives" are reloaded in a real headless Chrome/Edge that runs the page's JavaScript. This measures the URL that actually ends up in the address bar and removes the heuristic's false positives and negatives. It takes ~2 s per URL.
+
+Requirements (one time, inside the project folder):
+
+```bash
+npm install
+```
+
+This installs `playwright-core` (it does not download browsers: it uses the Chrome or Edge you already have). If it is not installed, the option shows as disabled and the app works as before using HTTP only.
+
+---
+
 ## Known limitations
 
-- Does not execute JavaScript — if a site redirects client-side (`location.replace()`) or strips parameters from the URL with JS after loading, APTrack Flow can only detect it heuristically (known code patterns), not confirm it with certainty — that would require a headless browser.
+- By default it does not execute JavaScript — if a site redirects client-side (`location.replace()`) or strips parameters from the URL with JS after loading, the HTTP check can only detect it heuristically (known code patterns). To measure it for real, enable **Verify with browser** (see above).
+- Browser verification does not click cookie banners or interact with the page: a parameter lost only after an interaction is not detected. Some WAFs may also block an automated browser; in that case the URL is reported as an error.
 - Does follow `<meta http-equiv="refresh">`, which is a declarative HTML mechanism (no JS execution needed).
 - Some WAFs block HTTP clients not identified as a browser; the default User-Agent honestly identifies itself as an audit bot (avoids the most common block pattern: "claims to be a browser but doesn't behave like one"). As an additional fallback, if the response returns a typical block status (403/406/429/451/503), it automatically retries using the system's `curl`.
 
@@ -260,7 +275,7 @@ URL + parameter → POST /api/audit
 - **NDJSON over SSE** — uses `POST` with streaming instead of `EventSource` (GET-only) so the audit config can be sent in the request body
 - **Regex over DOMParser** — extracts links with regex on raw HTML, no DOM tree, to keep zero dependencies
 - **curl fallback** — if a WAF blocks with 403/406/429/451/503, automatically retries with the system's `curl`
-- **Zero deps** — no `npm install`, easy to deploy on any Node.js 18+ environment
+- **Zero deps (by default)** — no `npm install`, easy to deploy on any Node.js 18+ environment. Only exception: `playwright-core` as an `optionalDependencies`, used solely for the optional browser verification
 
 ---
 
